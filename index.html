@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Rishikesh Life — Open World</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#8ac4dc;font-family:system-ui,Arial;color:white;touch-action:none}
+#game{position:fixed;inset:0}canvas{display:block}
+#hud{position:absolute;inset:0;pointer-events:none}
+.pill{background:#10251dcc;border:1px solid #ffffff35;border-radius:12px;padding:8px 11px;backdrop-filter:blur(5px);font-size:12px}
+#top{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+#brand{font-weight:900;font-size:14px;letter-spacing:.6px}
+#mission{position:absolute;top:65px;left:10px;max-width:65%}
+#help{position:absolute;top:65px;right:10px;text-align:right}
+#controls{position:absolute;bottom:14px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:end}
+.cluster{display:flex;gap:8px;align-items:end}
+button{pointer-events:auto;color:white;background:#102b25d9;border:1px solid #ffffff55;border-radius:15px;padding:13px 15px;font-weight:800;font-size:14px;min-width:54px;min-height:52px;box-shadow:0 3px 10px #0004;touch-action:none}
+button:active,.selected{background:#16815e}
+#steer{display:grid;grid-template-columns:repeat(2,56px);gap:7px}
+#actions{display:grid;grid-template-columns:repeat(2,auto);gap:7px}
+#toast{position:absolute;bottom:145px;left:50%;transform:translateX(-50%);max-width:90%;text-align:center;white-space:normal}
+#map{position:absolute;right:10px;top:115px;width:120px;height:120px;border-radius:50%;background:#173a31d9;border:2px solid #ffffff99;overflow:hidden;pointer-events:none}
+#map canvas{width:100%;height:100%}
+#menu{position:absolute;inset:0;background:#081c1bdc;display:flex;align-items:center;justify-content:center;padding:22px;pointer-events:auto}
+#card{width:min(430px,100%);background:#18342f;border:1px solid #ffffff40;border-radius:20px;padding:22px;box-shadow:0 15px 45px #0008}
+#card h1{margin:0 0 6px;font-size:26px}#card p{color:#d4e5dd;line-height:1.45;font-size:14px}
+#card button{width:100%;margin-top:8px;background:#16815e}
+.small{font-size:11px;color:#c3d7d0}
+@media(min-width:800px){#controls{max-width:900px;left:50%;transform:translateX(-50%)}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div id="top">
+  <div class="pill"><div id="brand">RISHIKESH LIFE</div><div>OPEN WORLD ADVENTURE</div></div>
+  <div class="pill" style="text-align:right"><b id="speed">0 km/h</b><br><span id="money">₹500</span> • <span id="mode">BIKE</span></div>
+ </div>
+ <div id="mission" class="pill">MISSION: Explore the valley</div>
+ <div id="help" class="pill">DAY 01<br>Rishikesh, India</div>
+ <div id="map"><canvas id="minimap" width="140" height="140"></canvas></div>
+ <div id="toast" class="pill">Tap START, then use the controls to ride.</div>
+ <div id="controls">
+  <div class="cluster" id="steer">
+   <button id="left">◀</button><button id="right">▶</button>
+   <button id="brake">BRAKE</button><button id="gas">GAS ▲</button>
+  </div>
+  <div class="cluster" id="actions">
+   <button id="interact">INTERACT</button><button id="view">CAMERA</button>
+   <button id="onfoot">GET OFF</button><button id="mapbtn">MAP</button>
+  </div>
+ </div>
+</div>
+<div id="menu">
+ <div id="card">
+  <h1>🏍️ RISHIKESH LIFE</h1>
+  <div class="small">A mobile open-world adventure prototype</div>
+  <p>Ride through a fictionalized Rishikesh valley with mountain roads, the Ganga, bridges and adventure destinations. This is an early playable browser build, not a full commercial GTA-scale game.</p>
+  <p><b>Activities:</b> Bike riding • River rafting • Bungee jump • Paragliding • Explore viewpoints</p>
+  <button id="start">START ADVENTURE</button>
+  <p class="small">Best in Chrome • Landscape orientation recommended • Internet required to load the 3D engine.</p>
+ </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+(()=>{
+const game=document.getElementById('game'),toast=document.getElementById('toast');
+if(!window.THREE){toast.textContent='3D engine could not load. Please connect to the internet and reload.';return;}
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x8bc9e5);scene.fog=new THREE.Fog(0x8bc9e5,90,420);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,900);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;game.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xd9f2ff,0x58704a,2));
+const sun=new THREE.DirectionalLight(0xfff0d1,2.2);sun.position.set(-80,130,65);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+const mat=(c,rough=.9)=>new THREE.MeshStandardMaterial({color:c,roughness:rough});
+const grass=mat(0x628b50),roadmat=mat(0x44494a),sand=mat(0xc4b28b),rock=mat(0x687b72),snow=mat(0xe3e8df),water= new THREE.MeshStandardMaterial({color:0x1686a9,roughness:.25,metalness:.1}),wood=mat(0x806046),leaf=mat(0x28613b),building=mat(0xd5b38b),roof=mat(0x955b45);
+function box(w,h,d,m,x,y,z){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o}
+function cylinder(rt,rb,h,m,x,y,z,seg=8){let o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),m);o.position.set(x,y,z);o.castShadow=true;scene.add(o);return o}
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(900,900),grass);ground.rotation.x=-Math.PI/2;ground.position.y=-.3;ground.receiveShadow=true;scene.add(ground);
+// Himalayan ridges
+for(let row=0;row<3;row++)for(let i=0;i<15;i++){
+ const h=35+Math.random()*65,w=45+Math.random()*55;
+ const m=new THREE.Mesh(new THREE.ConeGeometry(w,h,5),row===2?snow:rock);m.position.set((i-7)*65+(Math.random()*20),h/2-5,-180-row*100+Math.random()*30);m.rotation.y=Math.random()*2;m.castShadow=true;scene.add(m);
+}
+// Ganga river winding across valley
+const riverPts=[new THREE.Vector3(-300,.05,100),new THREE.Vector3(-190,.05,65),new THREE.Vector3(-80,.05,90),new THREE.Vector3(30,.05,45),new THREE.Vector3(140,.05,65),new THREE.Vector3(270,.05,10),new THREE.Vector3(380,.05,-40)];
+const riverCurve=new THREE.CatmullRomCurve3(riverPts);
+const river=new THREE.Mesh(new THREE.TubeGeometry(riverCurve,100,18,12,false),water);river.position.y=.1;scene.add(river);
+// Roads
+function road(points,width=9){const c=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(p[0],.12,p[1])));const mesh=new THREE.Mesh(new THREE.TubeGeometry(c,100,width/2,8,false),roadmat);mesh.position.y=.1;scene.add(mesh);return c}
+const mainRoad=road([[-320,-90],[-220,-50],[-100,-70],[10,-20],[130,-55],[240,-120],[350,-100]],11);
+road([[-120,-70],[-100,20],[-45,110],[20,180],[100,240]],7);
+road([[130,-55],[170,20],[240,90],[330,145]],7);
+// trees and village buildings
+for(let i=0;i<180;i++){
+ const x=(Math.random()-.5)*650,z=(Math.random()-.5)*500;
+ if(Math.abs(z+40)<23)continue;
+ const trunk=cylinder(.55,.8,5,wood,x,2.5,z,7);
+ const crown=new THREE.Mesh(new THREE.ConeGeometry(4+Math.random()*3,10,7),leaf);crown.position.set(x,9,z);crown.castShadow=true;scene.add(crown);
+}
+for(let i=0;i<28;i++){
+ const x=-230+(i%7)*24+(Math.random()*9),z=-160+Math.floor(i/7)*28;
+ box(13,8,12,building,x,4,z);const r=new THREE.Mesh(new THREE.ConeGeometry(10,5,4),roof);r.position.set(x,10,z);r.rotation.y=Math.PI/4;scene.add(r);
+}
+// Ram Jhula-inspired suspension bridge across river
+for(let z of [-4,4]){cylinder(.7,.7,31,wood,15,15,z,8);cylinder(.7,.7,31,wood,95,15,z,8)}
+box(85,1.2,10,wood,55,1,0);
+for(let i=0;i<22;i++){let x=15+i*3.8;box(.16,13,.16,wood,x,8,0)}
+// destinations
+const destinations=[
+ {name:'Rishikesh Market',x:-180,z:-135,activity:'Explore the market'},
+ {name:'Ram Jhula',x:55,z:0,activity:'Walk across the suspension bridge'},
+ {name:'Ganga Rafting Point',x:180,z:48,activity:'River rafting'},
+ {name:'Bungee Jump Platform',x:275,z:-175,activity:'Bungee jumping'},
+ {name:'Himalayan Paragliding',x:345,z:150,activity:'Paragliding'},
+ {name:'Ganga Beach',x:-30,z:120,activity:'Relax by the river'}
+];
+const markers=[];
+destinations.forEach((d,i)=>{
+ const base=new THREE.Mesh(new THREE.CylinderGeometry(2,2,.6,16),mat(0xf0c64a));base.position.set(d.x,.4,d.z);scene.add(base);
+ const pole=cylinder(.18,.18,7,mat(0xf4e7c0),d.x,4,d.z);const flag=box(3,1.5,.15,mat([0xe55c40,0xf0c64a,0x3b9e88][i%3]),d.x+1.5,6.2,d.z);
+ markers.push({d,base,flag});
+});
+// motorcycle group
+const bike=new THREE.Group();scene.add(bike);
+const black=mat(0x171c22),red=mat(0xd93424),chrome=mat(0xb8c3c5,.35);
+function wheel(z){const w=new THREE.Mesh(new THREE.TorusGeometry(1.05,.25,10,20),black);w.rotation.y=Math.PI/2;w.position.set(0,1,z);bike.add(w);const hub=cylinder(.22,.22,.45,chrome,0,1,z,12);hub.rotation.z=Math.PI/2;bike.add(hub)}
+wheel(-1.35);wheel(1.35);box(.65,.65,1.5,red,0,2,0).parent.remove;let body= new THREE.Mesh(new THREE.BoxGeometry(.8,.6,1.7),red);body.position.set(0,2,0);bike.add(body);
+let tank=new THREE.Mesh(new THREE.SphereGeometry(.52,12,10),red);tank.scale.set(1,.7,1.3);tank.position.set(0,2.35,-.1);bike.add(tank);
+let seat=new THREE.Mesh(new THREE.BoxGeometry(.7,.25,.85),black);seat.position.set(0,2.55,.8);bike.add(seat);
+let handle=box(.15,.15,1.8,chrome,0,2.7,-1.15);bike.add(handle);handle.position.set(0,2.7,-1.15);
+let rider=new THREE.Mesh(new THREE.SphereGeometry(.48,12,12),mat(0x202c39));rider.position.set(0,3.3,.5);bike.add(rider);
+bike.position.set(-270,0,-90);
+let velocity=0,heading=0,onBike=true,coins=500,activeMission='Explore the valley',cameraMode=0,mapMode=false,activityBusy=false;
+const keys={};function hold(id,key){let el=document.getElementById(id);el.addEventListener('pointerdown',e=>{e.preventDefault();keys[key]=true});['pointerup','pointercancel','pointerleave'].forEach(ev=>el.addEventListener(ev,()=>keys[key]=false))}
+hold('gas','up');hold('brake','down');hold('left','left');hold('right','right');
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true});addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
+const mini=document.getElementById('minimap'),mc=mini.getContext('2d');
+function minimap(){mc.clearRect(0,0,140,140);mc.fillStyle='#6e9d65';mc.fillRect(0,0,140,140);mc.strokeStyle='#2486a6';mc.lineWidth=12;mc.beginPath();mc.moveTo(0,85);mc.quadraticCurveTo(60,25,140,80);mc.stroke();mc.strokeStyle='#ddd';mc.lineWidth=4;mc.beginPath();mc.moveTo(8,110);mc.lineTo(75,75);mc.lineTo(130,35);mc.stroke();destinations.forEach(d=>{let px=70+(d.x-bike.position.x)*.16,py=70+(d.z-bike.position.z)*.16;mc.fillStyle='#ffdc4e';mc.beginPath();mc.arc(px,py,3,0,7);mc.fill()});mc.fillStyle='white';mc.beginPath();mc.arc(70,70,4,0,7);mc.fill()}
+function nearest(){return destinations.map(d=>({...d,dist:Math.hypot(d.x-bike.position.x,d.z-bike.position.z)})).sort((a,b)=>a.dist-b.dist)[0]}
+function notify(s){toast.textContent=s}
+document.getElementById('interact').onclick=()=>{
+ let n=nearest();if(n.dist>24){notify('Ride closer to '+n.name+' to interact.');return}
+ if(n.name==='Ganga Rafting Point'){notify('🚣 Rafting adventure! Your bike is parked by the river. (Demo activity)');coins+=100}
+ else if(n.name==='Bungee Jump Platform'){notify('🪢 Bungee jump complete! Amazing view of the valley.');coins+=150}
+ else if(n.name==='Himalayan Paragliding'){notify('🪂 Paragliding adventure complete! You soar above the valley.');coins+=150}
+ else {notify('📍 '+n.activity+' — location discovered!');coins+=25}
+ document.getElementById('money').textContent='₹'+coins;
+ activeMission='Explore more locations';document.getElementById('mission').textContent='MISSION: '+activeMission.toUpperCase();
+};
+document.getElementById('onfoot').onclick=()=>{onBike=!onBike;notify(onBike?'Back on the motorcycle!':'You are on foot. (Walking controls are simplified in this prototype.)');document.getElementById('mode').textContent=onBike?'BIKE':'ON FOOT';bike.visible=onBike};
+document.getElementById('view').onclick=()=>{cameraMode=(cameraMode+1)%2;notify(cameraMode?'Cinematic camera':'Follow camera')};
+document.getElementById('mapbtn').onclick=()=>{mapMode=!mapMode;notify(mapMode?'Map view: yellow dots are destinations.':'Back to the valley.')};
+document.getElementById('start').onclick=()=>{document.getElementById('menu').style.display='none';notify('Welcome! Follow the yellow markers and explore Rishikesh.')};
+let last=performance.now();
+function animate(now){
+ requestAnimationFrame(animate);let dt=Math.min((now-last)/16.67,2);last=now;
+ if(onBike){
+  const forward=keys.up||keys.w||keys.arrowup,back=keys.down||keys.s||keys.arrowdown;
+  velocity+=(forward?.012:0)-(back?.025:0);velocity*=.985;velocity=Math.max(0,Math.min(.85,velocity));
+  if(keys.left||keys.a||keys.arrowleft)heading+=.035*(.3+velocity);
+  if(keys.right||keys.d||keys.arrowright)heading-=.035*(.3+velocity);
+  bike.rotation.y=heading;
+  bike.position.x+=Math.sin(heading)*velocity*dt*2;
+  bike.position.z+=Math.cos(heading)*velocity*dt*2;
+ }
+ const target=new THREE.Vector3(bike.position.x,0,bike.position.z);
+ const offset=cameraMode?new THREE.Vector3(0,13,24):new THREE.Vector3(0,8,16);
+ offset.applyAxisAngle(new THREE.Vector3(0,1,0),heading);
+ camera.position.lerp(new THREE.Vector3(target.x+offset.x,target.y+offset.y,target.z+offset.z),.09);
+ camera.lookAt(target.x,2,target.z);
+ document.getElementById('speed').textContent=Math.round(velocity*155)+' km/h';
+ const n=nearest();document.getElementById('mission').textContent='NEXT: '+n.name+' • '+Math.round(n.dist)+' m';
+ minimap();renderer.render(scene,camera);
+}
+requestAnimationFrame(animate);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+})();
+</script>
+</body></html>
